@@ -71,14 +71,14 @@ Verified by running `bash run_tests.sh` on 2026-12-22:
 | Test suite | Result |
 |---|---:|
 | Domain purity check | PASS |
-| C++ DAO | 9 passed |
+| C++ DAO | 12 passed |
 | C++ injection | 4 passed |
 | C++ service rules | 5 passed |
-| Python pytest | 21 passed |
+| Python pytest | 24 passed |
 | Database rebuild | PASS |
 | Overall test script | SUCCESS |
 
-The C++ suite contains 18 passing tests. The Python suite contains 21 passing tests.
+The C++ suite contains 21 passing tests. The Python suite contains 24 passing tests.
 
 ### Minimal runner comparison
 
@@ -86,7 +86,7 @@ The C++ suite contains 18 passing tests. The Python suite contains 21 passing te
 
 The compatibility test file contains three tests that can run without fixtures. The other Python test files use the `db` fixture from `conftest.py`, which the minimal runner does not implement.
 
-Therefore, the minimal runner reports 3 passed on the compatibility file, while pytest runs the full suite and reports 21 passed. These are different test scopes and should not be interpreted as equivalent full-suite results.
+Therefore, the minimal runner reports 3 passed on the compatibility file, while pytest runs the full suite and reports 24 passed. These are different test scopes and should not be interpreted as equivalent full-suite results.
 
 ## 8. Application Verification
 

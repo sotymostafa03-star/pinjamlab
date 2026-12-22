@@ -87,27 +87,27 @@ These tests verify normal results, empty results, and that loans belonging to ot
 
 ## 1.4 Three Additional Database Tests
 
-The following tests cover database constraints not included in the five fixed service rules.
+These tests cover database constraints not included in the five fixed service rules. All three tests have been implemented in both C++ and Python and passed in the test run.
 
 ### Test 1: Duplicate loan ID
 
-Input: Insert two loan records using the same loan ID.
+Input: Insert loan `L-001` for member `M-101`, then attempt to insert another loan using the same ID `L-001`.
 
 Expected result: The second insert is rejected by the PRIMARY KEY constraint. The original record remains unchanged.
 
 ### Test 2: Invalid equipment state
 
-Input: Insert equipment with state `BROKEN`.
+Input: Insert equipment `LP-001` with state `BROKEN`.
 
 Expected result: The insert is rejected by the CHECK constraint because the state must be AVAILABLE, LOANED, or REPAIR.
 
 ### Test 3: Negative daily fine
 
-Input: Insert equipment with daily_fine = -1.
+Input: Insert equipment `LP-001` with `daily_fine = -500`.
 
 Expected result: The insert is rejected by the CHECK constraint because daily_fine must be zero or greater.
 
-These are proposed additional tests. They must be implemented and executed in both languages before they can be reported as completed test evidence.
+Verification: The C++ DAO test suite passed all 12 tests, and the Python test suite passed all 24 tests. These results include the three additional constraint tests in each language.
 
 ## 1.5 Prediction Document
 

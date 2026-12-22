@@ -99,7 +99,7 @@ TEST_CASE("totalFinesForMember sums all matching loans") {
 
     const int total = dao.totalFinesForMember("M-101");
 
-    REQUIRE(total == 455000);  // (7 * 50000) + (3 * 35000)
+    REQUIRE(total == 455000);
 }
 
 TEST_CASE("totalFinesForMember returns zero when member has no loans") {
@@ -122,6 +122,41 @@ TEST_CASE("totalFinesForMember ignores loans belonging to other members") {
     dao.save({"L-001", "LP-001", "M-102", 2});
 
     REQUIRE(dao.totalFinesForMember("M-101") == 0);
+}
+
+TEST_CASE("the PRIMARY KEY constraint rejects a duplicate loan ID") {
+    io::Db db = freshDb();
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',3)");
+    db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+            "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
+    io::LoanDao dao(db.get());
+
+    dao.save({"L-001", "LP-001", "M-101", 5});
+
+    REQUIRE_THROWS_AS(
+        dao.save({"L-001", "LP-001", "M-101", 3}),
+        std::runtime_error
+    );
+}
+
+TEST_CASE("the CHECK constraint rejects an invalid equipment state") {
+    io::Db db = freshDb();
+
+    REQUIRE_THROWS_AS(
+        db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+                "VALUES ('LP-001','ThinkPad',50000,'BROKEN')"),
+        std::runtime_error
+    );
+}
+
+TEST_CASE("the CHECK constraint rejects a negative daily fine") {
+    io::Db db = freshDb();
+
+    REQUIRE_THROWS_AS(
+        db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+                "VALUES ('LP-001','ThinkPad',-500,'AVAILABLE')"),
+        std::runtime_error
+    );
 }
 
 int main() { return test_runner::runAll(); }

@@ -79,7 +79,7 @@ def test_total_fines_for_member_sums_all_matching_loans(db):
 
     total = dao.total_fines_for_member("M-101")
 
-    assert total == 455000  # (7 * 50000) + (3 * 35000)
+    assert total == 455000
 
 
 def test_total_fines_for_member_returns_zero_without_loans(db):
@@ -102,3 +102,27 @@ def test_total_fines_for_member_ignores_other_members_loans(db):
     total = dao.total_fines_for_member("M-101")
 
     assert total == 0
+
+
+def test_duplicate_loan_id_is_rejected_by_primary_key(db):
+    db.execute("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',3)")
+    db.execute("INSERT INTO equipment (tag, model, daily_fine, state) "
+               "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')")
+    dao = LoanDao(db)
+
+    dao.save(Loan("L-001", "LP-001", "M-101", 5))
+
+    with pytest.raises(sqlite3.IntegrityError):
+        dao.save(Loan("L-001", "LP-001", "M-101", 3))
+
+
+def test_invalid_equipment_state_is_rejected_by_check_constraint(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("INSERT INTO equipment (tag, model, daily_fine, state) "
+                   "VALUES ('LP-001','ThinkPad',50000,'BROKEN')")
+
+
+def test_negative_daily_fine_is_rejected_by_check_constraint(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("INSERT INTO equipment (tag, model, daily_fine, state) "
+                   "VALUES ('LP-001','ThinkPad',-500,'AVAILABLE')")
