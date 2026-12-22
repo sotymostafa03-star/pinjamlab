@@ -60,11 +60,11 @@ The constraints support the earlier project rules for valid member limits, valid
 
 Proposed C++ signature:
 
-`double totalFinesForMember(const std::string& memberId);`
+`int totalFinesForMember(const std::string& memberId);`
 
 Proposed Python signature:
 
-`def total_fines_for_member(self, member_id: str) -> float:`
+`def total_fines_for_member(self, member_id: str) -> int:`
 
 SQL:
 
@@ -81,9 +81,9 @@ The query calculates the total fine amount for one member. It uses a bound membe
 
 1. A member with loans receives the sum of each loan's duration multiplied by the equipment daily fine.
 2. A member with no loans receives zero.
-3. An unknown member ID receives zero because no matching loan records exist.
+3. A member with no matching loans receives zero, even when another member has loans.
 
-These tests verify normal results, empty results, and a member ID that has no matching records.
+These tests verify normal results, empty results, and that loans belonging to other members are excluded.
 
 ## 1.4 Three Additional Database Tests
 

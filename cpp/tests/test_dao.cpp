@@ -1,6 +1,5 @@
-// One behaviour per TEST_CASE, fresh in-memory database each -- the cardinal
-// rule of Module 5's own testing section: a shared mutable database is the
-// one defect that makes a whole suite untrustworthy.
+
+// One behaviour per TEST_CASE, fresh in-memory database each.
 
 #include "mini_catch.hpp"
 #include "pinjamlab/io/db.hpp"
@@ -8,8 +7,6 @@
 
 using namespace pinjamlab;
 
-// Each test gets its OWN in-memory database. Nothing is shared, so no test
-// can depend on another having run first.
 static io::Db freshDb() {
     io::Db db(":memory:");
     db.execScript(io::readFile("sample-data/schema.sql"));
@@ -17,8 +14,9 @@ static io::Db freshDb() {
 }
 
 TEST_CASE("save() then findByMember() returns exactly that member's loans") {
-    io::Db db = freshDb();                                   // arrange
+    io::Db db = freshDb();
     io::LoanDao dao(db.get());
+
     db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',2)");
     db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
             "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
@@ -29,9 +27,9 @@ TEST_CASE("save() then findByMember() returns exactly that member's loans") {
     dao.save({"L-001", "LP-001", "M-101", 7});
     dao.save({"L-002", "PR-014", "M-102", 3});
 
-    const auto found = dao.findByMember("M-101");            // act
+    const auto found = dao.findByMember("M-101");
 
-    REQUIRE(found.size() == 1);                              // assert
+    REQUIRE(found.size() == 1);
     REQUIRE(found[0].id() == "L-001");
 }
 
@@ -39,6 +37,7 @@ TEST_CASE("findByMember for a member with no loans returns empty") {
     io::Db db = freshDb();
     db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',2)");
     io::LoanDao dao(db.get());
+
     REQUIRE(dao.findByMember("M-101").empty());
 }
 
@@ -47,9 +46,7 @@ TEST_CASE("the FK constraint rejects a loan for a non-existent member") {
     db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
             "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
     io::LoanDao dao(db.get());
-    // PRAGMA foreign_keys=ON in Db's constructor is what makes this throw --
-    // the trap named in the worked example: forget the PRAGMA and this
-    // insert would silently succeed with a dangling member_id.
+
     REQUIRE_THROWS_AS(dao.save({"L-001", "LP-001", "GHOST", 7}), std::runtime_error);
 }
 
@@ -57,6 +54,7 @@ TEST_CASE("the FK constraint rejects a loan for a non-existent tag") {
     io::Db db = freshDb();
     db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',2)");
     io::LoanDao dao(db.get());
+
     REQUIRE_THROWS_AS(dao.save({"L-001", "GHOST-TAG", "M-101", 7}), std::runtime_error);
 }
 
@@ -66,6 +64,7 @@ TEST_CASE("the CHECK(days > 0) constraint rejects a non-positive duration") {
     db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
             "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
     io::LoanDao dao(db.get());
+
     REQUIRE_THROWS_AS(dao.save({"L-001", "LP-001", "M-101", 0}), std::runtime_error);
 }
 
@@ -77,11 +76,52 @@ TEST_CASE("save() is transactional: a failed insert leaves no partial row") {
     io::LoanDao dao(db.get());
 
     try {
-        dao.save({"L-001", "LP-001", "M-101", -3});  // violates CHECK(days>0)
+        dao.save({"L-001", "LP-001", "M-101", -3});
     } catch (const std::runtime_error&) {
-        // expected
+        // Expected: CHECK constraint rejects the insert.
     }
-    REQUIRE(dao.findByMember("M-101").empty());  // the rollback actually ran
+
+    REQUIRE(dao.findByMember("M-101").empty());
+}
+
+TEST_CASE("totalFinesForMember sums all matching loans") {
+    io::Db db = freshDb();
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',3)");
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-102','Budi',2)");
+    db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+            "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
+    db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+            "VALUES ('PR-014','Epson',35000,'AVAILABLE')");
+
+    io::LoanDao dao(db.get());
+    dao.save({"L-001", "LP-001", "M-101", 7});
+    dao.save({"L-002", "PR-014", "M-101", 3});
+
+    const int total = dao.totalFinesForMember("M-101");
+
+    REQUIRE(total == 455000);  // (7 * 50000) + (3 * 35000)
+}
+
+TEST_CASE("totalFinesForMember returns zero when member has no loans") {
+    io::Db db = freshDb();
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',2)");
+
+    io::LoanDao dao(db.get());
+
+    REQUIRE(dao.totalFinesForMember("M-101") == 0);
+}
+
+TEST_CASE("totalFinesForMember ignores loans belonging to other members") {
+    io::Db db = freshDb();
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-101','Ayu',2)");
+    db.exec("INSERT INTO members (member_id, name, max_loans) VALUES ('M-102','Budi',2)");
+    db.exec("INSERT INTO equipment (tag, model, daily_fine, state) "
+            "VALUES ('LP-001','ThinkPad',50000,'AVAILABLE')");
+
+    io::LoanDao dao(db.get());
+    dao.save({"L-001", "LP-001", "M-102", 2});
+
+    REQUIRE(dao.totalFinesForMember("M-101") == 0);
 }
 
 int main() { return test_runner::runAll(); }

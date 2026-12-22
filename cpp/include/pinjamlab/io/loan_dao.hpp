@@ -1,8 +1,9 @@
+
 #ifndef PINJAMLAB_IO_LOAN_DAO_HPP
 #define PINJAMLAB_IO_LOAN_DAO_HPP
 
-// The DAO: every query below is parameterized, and save() runs inside a
-// transaction. findByMemberVulnerable() exists ONLY as the exploit target
+// The DAO: every safe query below is parameterized, and save() runs inside
+// a transaction. findByMemberVulnerable() exists ONLY as the exploit target
 // for test_injection.cpp -- it is never called from anywhere else in this
 // tree, exactly as a real vulnerable method would sit unnoticed until
 // someone (Lab 2.2) deliberately attacks it.
@@ -11,7 +12,6 @@
 #include "pinjamlab/io/db.hpp"
 #include "pinjamlab/io/stmt.hpp"
 
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -24,11 +24,7 @@ class LoanDao {
 public:
     explicit LoanDao(sqlite3* db) : db_(db) {}
 
-    // Runs inside a transaction: the insert either fully happens or fully
-    // does not. A single INSERT does not strictly need BEGIN/COMMIT to be
-    // atomic in SQLite, but every write in this DAO goes through the same
-    // transactional shape so a future multi-statement save() (Module 5's
-    // "all of it or none of it") costs nothing to add.
+    // Runs inside a transaction.
     void save(const domain::Loan& loan) {
         Db_exec(db_, "BEGIN;");
         try {
@@ -46,21 +42,39 @@ public:
         Db_exec(db_, "COMMIT;");
     }
 
-    // The SQL is a COMPILE-TIME CONSTANT. No user value is ever concatenated
-    // into it -- memberId arrives as DATA through bindText, never as text
-    // the parser sees.
-    [[nodiscard]] std::vector<domain::Loan> findByMember(const std::string& memberId) {
-        Stmt st(db_, "SELECT loan_id, tag, member_id, days FROM loans WHERE member_id = ?");
+    // Finds all loans belonging to one member.
+    [[nodiscard]] std::vector<domain::Loan> findByMember(
+        const std::string& memberId) {
+        Stmt st(db_,
+            "SELECT loan_id, tag, member_id, days "
+            "FROM loans WHERE member_id = ?");
         st.bindText(1, memberId);
         return collect(st);
     }
 
-    // THE SEEDED VULNERABILITY (Lab 2.2's exploit target): memberId is
-    // concatenated directly into the SQL text. Never called from save(),
-    // findByMember(), or anywhere in service/ -- only from the injection
-    // test and the exploit-inputs.txt capture, exactly as a real forgotten
-    // vulnerable code path would sit unreferenced until attacked.
-    [[nodiscard]] std::vector<domain::Loan> findByMemberVulnerable(const std::string& memberId) {
+    // Calculates the total fine for one member.
+    // Returns zero when the member has no loans.
+    [[nodiscard]] int totalFinesForMember(const std::string& memberId) {
+        Stmt st(db_,
+            "SELECT COALESCE(SUM(l.days * e.daily_fine), 0) "
+            "FROM loans AS l "
+            "JOIN equipment AS e ON e.tag = l.tag "
+            "WHERE l.member_id = ?");
+
+        st.bindText(1, memberId);
+
+        if (!st.step()) {
+            throw std::runtime_error(
+                "total fines query returned no row");
+        }
+
+        return st.columnInt(0);
+    }
+
+    // THE SEEDED VULNERABILITY (Lab 2.2's exploit target).
+    // Do not use this method in application logic.
+    [[nodiscard]] std::vector<domain::Loan> findByMemberVulnerable(
+        const std::string& memberId) {
         const std::string sql =
             "SELECT loan_id, tag, member_id, days FROM loans WHERE member_id = '"
             + memberId + "'";
@@ -82,7 +96,7 @@ private:
         std::vector<domain::Loan> out;
         while (st.step()) {
             out.emplace_back(st.columnText(0), st.columnText(1),
-                              st.columnText(2), st.columnInt(3));
+                             st.columnText(2), st.columnInt(3));
         }
         return out;
     }
