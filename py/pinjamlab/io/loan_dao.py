@@ -11,6 +11,7 @@ class LoanDao:
         self._db = db
 
     def find_by_member(self, member_id: str) -> list[Loan]:
+        """Return all loans for the given member ID."""
         rows = self._db.execute(
             "SELECT loan_id, tag, member_id, days FROM loans WHERE member_id = ?",
             (member_id,),
